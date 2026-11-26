@@ -362,7 +362,7 @@ struct FieldNotesCardView: View {
     }
 
     private var confidenceLabel: String {
-        "\(Int(data.sighting.confidence * 100))%"
+        Confidence.label(data.sighting.confidence)
     }
 
     private var providerLabel: String {

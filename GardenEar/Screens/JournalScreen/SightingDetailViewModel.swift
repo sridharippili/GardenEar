@@ -11,9 +11,21 @@ class SightingDetailViewModel: ObservableObject {
     private var audioPlayer: AVAudioPlayer?
     private var timer: Timer?
 
+    /// Saved paths are absolute, but iOS moves the app's container on reinstall
+    /// and on some updates. Fall back to the same file name in the current
+    /// Documents/recordings folder.
+    static func resolveAudioPath(_ stored: String) -> String? {
+        guard !stored.isEmpty else { return nil }
+        if FileManager.default.fileExists(atPath: stored) { return stored }
+        let name = URL(fileURLWithPath: stored).lastPathComponent
+        let current = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("recordings")
+            .appendingPathComponent(name).path
+        return FileManager.default.fileExists(atPath: current) ? current : nil
+    }
+
     func setupAudio(path: String) {
-        guard !path.isEmpty,
-              FileManager.default.fileExists(atPath: path),
+        guard let path = Self.resolveAudioPath(path),
               let player = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) else {
             audioAvailable = false
             return

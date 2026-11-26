@@ -51,7 +51,7 @@ struct RecordView: View {
                             .fill(network.isConnected ? Theme.primary : .orange)
                             .frame(width: 7, height: 7)
                         Text(network.isConnected
-                             ? "Online · BirdNET server"
+                             ? "Online · NatureLM"
                              : modelManager.isBirdNetDownloaded
                                ? "Offline · Local BirdNET"
                                : "Offline · No local model")
@@ -68,7 +68,10 @@ struct RecordView: View {
 
                 Spacer()
 
-                // Center: waveform + button + timer + upload
+                // Center: waveform + button + timer + upload.
+                // Hidden while results are shown: the mic does nothing then
+                // (Try Again restarts), and the species list needs the room.
+                if !isResult {
                 VStack(spacing: 24) {
                     if isRecording {
                         WaveformView(recorder: viewModel.audioRecorder)
@@ -115,6 +118,7 @@ struct RecordView: View {
                     .foregroundColor(.secondary)
                     .frame(height: 20)
                     .padding(.top, 24)
+                }
 
                 Spacer()
             }
@@ -360,7 +364,7 @@ struct RecordView: View {
                 .font(Theme.headingFont)
                 .foregroundColor(.primary)
 
-            Text("Download BirdNET (50MB) to identify species without internet. Your recording has been saved.")
+            Text("Download BirdNET (66MB) to identify species without internet. Your recording has been saved.")
                 .font(Theme.captionFont)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -368,7 +372,7 @@ struct RecordView: View {
             Button {
                 Task { await OfflineModelManager.shared.downloadBirdNet() }
             } label: {
-                Label("Download BirdNET — 50MB", systemImage: "arrow.down.circle.fill")
+                Label("Download BirdNET — 66MB", systemImage: "arrow.down.circle.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
@@ -408,18 +412,51 @@ struct RecordView: View {
         .shadow(color: .black.opacity(0.07), radius: 16, x: 0, y: 4)
     }
 
+    // MARK: - Unusual-for-location action
+
+    /// Secondary action under Try Again: deliberate enough not to be tapped by
+    /// accident (the model may simply be wrong), but there for real rarities,
+    /// pets and range expansions. Saves with the recording, flagged for review.
+    private func addAnywayButton(_ result: IdentificationResult) -> some View {
+        let single = result.allDetections.count <= 1
+        return VStack(spacing: 6) {
+            Button {
+                viewModel.addUnusualAnyway()
+            } label: {
+                Label(single ? "Add \(result.species) anyway" : "Choose species to add anyway",
+                      systemImage: "plus.circle")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(Theme.primary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+            }
+            .buttonStyle(.plain)
+
+            Text("Saved with your recording and marked \u{201C}Unusual here\u{201D} so you can review it later.")
+                .font(.system(size: 12))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     // MARK: - Error panel
 
     private func errorPanel(message: String) -> some View {
         VStack(spacing: 16) {
-            Image(systemName: "exclamationmark.circle.fill")
+            // Not a failure when a species was heard but is unusual here
+            Image(systemName: viewModel.unusualResult == nil
+                  ? "exclamationmark.circle.fill" : "mappin.and.ellipse")
                 .font(.system(size: 32))
-                .foregroundColor(.red)
+                .foregroundColor(viewModel.unusualResult == nil ? .red : .orange)
             Text(message)
                 .font(.system(size: 15))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             tryAgainButton
+            if let unusual = viewModel.unusualResult {
+                addAnywayButton(unusual)
+            }
         }
         .padding(20)
         .background(colorScheme == .dark ? Theme.surfaceDark : Theme.surface)

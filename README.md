@@ -31,7 +31,7 @@ GardenEar is a native iOS app that records ambient audio and uses AI to identify
 |----------|-----------|-------|
 | **NatureLM-audio** | Online (default) | Routed via Kaggle/Colab backend |
 | **BirdNET** (server) | Online fallback | Cornell Lab · 6,000+ species |
-| **BirdNET TFLite** | Offline | Download once (~50 MB), runs on-device |
+| **BirdNET TFLite** | Offline | Download once (~66 MB), runs on-device |
 
 ### 📓 Journal
 - Every confirmed sighting is saved with species name, scientific name, life stage, call type, confidence, GPS coordinates, and timestamp
@@ -165,7 +165,7 @@ Select the **iPhone simulator or a physical device** and press **Run (⌘R)**.
 ## Offline Mode
 
 1. Open the **Settings** tab in the app
-2. Tap **Download BirdNET — 50 MB**
+2. Tap **Download BirdNET — 66 MB**
 3. Once downloaded, the app identifies species entirely on-device with no internet connection
 
 The local model file (`BirdNET_GLOBAL_6K_V2.4.tflite`) and labels file (`BirdNET_GLOBAL_6K_V2.4_Labels.txt`) must be added to the Xcode project target for on-device inference to activate.

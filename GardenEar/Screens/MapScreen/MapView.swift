@@ -3,11 +3,19 @@ import MapKit
 
 struct MapView: View {
     @StateObject private var viewModel = MapViewModel()
+    @ObservedObject private var location = LocationService.shared
+    /// Neutral world view until we know where the user is (no hard-coded city).
     @State private var region = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 37.7749, longitude: -122.4194),
-        span: MKCoordinateSpan(latitudeDelta: 10, longitudeDelta: 10)
+        center: CLLocationCoordinate2D(latitude: 20, longitude: 0),
+        span: MKCoordinateSpan(latitudeDelta: 120, longitudeDelta: 120)
     )
     @State private var selectedSighting: Sighting? = nil
+    @State private var didInitialCenter = false
+    @State private var isLocating = false
+    @State private var showLocationSettingsAlert = false
+
+    /// Zoom used when centring on the user: roughly a neighbourhood.
+    private let userSpan = MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
 
     // Span clamps so zoom controls never go out of bounds
     private let minSpan = 0.001
@@ -97,21 +105,39 @@ struct MapView: View {
 
                 Spacer()
 
-                // Zoom controls — bottom right
+                // Locate-me + zoom controls — bottom right, thumb reach.
+                // Locate sits on top as its own button (Apple Maps convention),
+                // separate from zoom because it does something different.
                 HStack {
                     Spacer()
-                    zoomControls
-                        .padding(.trailing, 16)
-                        .padding(.bottom, 100) // clear tab bar (~83 pt) + breathing room
+                    glassGroup {
+                        VStack(spacing: 12) {
+                            locateButton
+                            zoomControls
+                        }
+                    }
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 100) // clear tab bar (~83 pt) + breathing room
                 }
             }
         }
         .onAppear {
             viewModel.load()
+            guard !didInitialCenter else { return }
+            didInitialCenter = true
+            // Show sightings straight away, then move to the user once we have a fix.
             centerOnSightings()
+            Task { await centerOnUser(showAlertIfDenied: false) }
         }
-        .onChange(of: viewModel.sightingsWithLocation.count) { _ in
-            centerOnSightings()
+        .alert("Location access is off", isPresented: $showLocationSettingsAlert) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text("Allow GardenEar to use your location to centre the map on you and pin where each species was recorded.")
         }
         // Recompute visible/clustered pins when the zoom level changes
         .onChange(of: region.span.latitudeDelta) { _ in
@@ -141,6 +167,66 @@ struct MapView: View {
         }
     }
 
+    /// Lets neighbouring glass controls render together on iOS 26+.
+    @ViewBuilder
+    private func glassGroup<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if #available(iOS 26, *) {
+            GlassEffectContainer(spacing: 12) { content() }
+        } else {
+            content()
+        }
+    }
+
+    // MARK: - Locate me
+
+    /// Centres on the user's current position (fresh fix, so it follows them
+    /// to a new area). Asks for permission the first time; if it was refused,
+    /// offers a shortcut to Settings because iOS won't show the prompt again.
+    private func centerOnUser(showAlertIfDenied: Bool) async {
+        if location.isDenied {
+            if showAlertIfDenied { showLocationSettingsAlert = true }
+            return
+        }
+        isLocating = true
+        defer { isLocating = false }
+        guard let fix = await location.requestOneTimeLocation() else {
+            if showAlertIfDenied && location.isDenied { showLocationSettingsAlert = true }
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.5)) {
+            region = MKCoordinateRegion(center: fix.coordinate, span: userSpan)
+        }
+        viewModel.updateRegion(region)
+    }
+
+    private var isCenteredOnUser: Bool {
+        guard let here = location.lastLocation?.coordinate else { return false }
+        return abs(region.center.latitude - here.latitude) < region.span.latitudeDelta * 0.05
+            && abs(region.center.longitude - here.longitude) < region.span.longitudeDelta * 0.05
+    }
+
+    private var locateButton: some View {
+        Button {
+            Task { await centerOnUser(showAlertIfDenied: true) }
+        } label: {
+            ZStack {
+                if isLocating {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: location.isDenied
+                          ? "location.slash"
+                          : (isCenteredOnUser ? "location.fill" : "location"))
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(location.isDenied ? .secondary : Theme.primary)
+                }
+            }
+            .frame(width: 44, height: 44)
+        }
+        .disabled(isLocating)
+        .mapControlBackground()
+        .accessibilityLabel("Show my location")
+    }
+
     // MARK: - Zoom controls widget
 
     private var zoomControls: some View {
@@ -164,9 +250,7 @@ struct MapView: View {
                     .frame(width: 44, height: 44)
             }
         }
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 2)
+        .mapControlBackground()
     }
 
     // MARK: - Centre on all sightings
@@ -212,6 +296,24 @@ private struct MapClusterPin: View {
             Text("\(count)")
                 .font(.system(size: 14, weight: .bold, design: .rounded))
                 .foregroundColor(.white)
+        }
+    }
+}
+
+// MARK: - Map control background
+
+private extension View {
+    /// Liquid Glass on iOS 26+ to match the system tab bar; frosted material
+    /// with a soft shadow on older versions.
+    @ViewBuilder
+    func mapControlBackground() -> some View {
+        if #available(iOS 26, *) {
+            self.glassEffect(.regular.interactive(), in: .rect(cornerRadius: 12))
+        } else {
+            self
+                .background(.regularMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 2)
         }
     }
 }

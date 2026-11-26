@@ -134,6 +134,20 @@ struct SightingDetailView: View {
 
             // Confidence bar
             confidenceBar
+
+            if sighting.isUnusualForLocation {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .foregroundColor(.orange)
+                    Text("Unusual for this location and time of year. Listen to the recording to confirm: it could be a rare visitor, an escaped pet, or a misidentification.")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .background(Color.orange.opacity(0.08))
+                .cornerRadius(12)
+            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,10 +163,13 @@ struct SightingDetailView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("\(Int(sighting.confidence * 100))%")
+                Text(Confidence.isScored(sighting.confidence)
+                     ? Confidence.label(sighting.confidence)
+                     : "Not scored")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(confidenceColor)
             }
+            if Confidence.isScored(sighting.confidence) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 4)
@@ -164,10 +181,16 @@ struct SightingDetailView: View {
                 }
             }
             .frame(height: 6)
+            } else {
+                Text("This model names a species without a confidence score.")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
         }
     }
 
     private var confidenceColor: Color {
+        !Confidence.isScored(sighting.confidence) ? Color.secondary :
         sighting.confidence >= 0.7 ? Theme.primary :
         sighting.confidence >= 0.5 ? Color.orange : Color.red
     }
@@ -321,12 +344,13 @@ struct SightingDetailView: View {
                             }
                         }
                         Spacer()
-                        let pillColor: Color = detection.confidence >= 0.7 ? Theme.primary :
+                        let pillColor: Color = !Confidence.isScored(detection.confidence) ? Theme.accent.opacity(0.35) :
+                                               detection.confidence >= 0.7 ? Theme.primary :
                                                detection.confidence >= 0.5 ? Color.orange :
                                                Color(UIColor.systemGray4)
-                        let pillTextColor: Color = detection.confidence < 0.5
+                        let pillTextColor: Color = !Confidence.isScored(detection.confidence) || detection.confidence < 0.5
                                                ? Color(UIColor.label) : .white
-                        Text("\(Int(detection.confidence * 100))%")
+                        Text(Confidence.label(detection.confidence))
                             .font(Theme.badgeFont)
                             .foregroundColor(pillTextColor)
                             .padding(.horizontal, 10)

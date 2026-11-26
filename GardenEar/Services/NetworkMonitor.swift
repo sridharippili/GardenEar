@@ -1,3 +1,4 @@
+import Foundation
 import Network
 import Combine
 
@@ -16,6 +17,16 @@ class NetworkMonitor: ObservableObject {
     private let queue = DispatchQueue(label: "NetworkMonitor")
 
     init() {
+        #if DEBUG
+        // Debug-only: launch with `-ForceOffline YES` (or set the ForceOffline
+        // default) to test the on-device BirdNET path without disconnecting the Mac.
+        if UserDefaults.standard.bool(forKey: "ForceOffline") {
+            isConnected = false
+            connectionType = .none
+            return
+        }
+        #endif
+
         // Synchronous check so isConnected is correct before the monitor fires
         let currentPath = monitor.currentPath
         isConnected = currentPath.status == .satisfied

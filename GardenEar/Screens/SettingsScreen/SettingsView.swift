@@ -92,7 +92,7 @@ struct SettingsView: View {
                 Text("Using online model")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.primary)
-                Text("Connected — using BirdNET server for best accuracy")
+                Text("Connected — using NatureLM-audio online")
                     .font(Theme.captionFont)
                     .foregroundColor(.secondary)
             }
@@ -139,7 +139,7 @@ struct SettingsView: View {
             title:       "BirdNET",
             subtitle:    "Cornell Lab · 6,000+ species",
             description: "Fast on-device identification. Works offline in ~3 seconds. Recommended for all devices.",
-            size:        "50 MB",
+            size:        "66 MB",
             badge:       capability.recommendedModel == .birdNetTFLite ? "Recommended" : nil,
             badgeColor:  Theme.primary,
             state:       modelManager.birdNetState,
@@ -226,7 +226,7 @@ struct SettingsView: View {
                     .foregroundColor(.primary)
                 Text(modelManager.isBirdNetDownloaded
                      ? "Using local BirdNET model — no internet needed"
-                     : "Using BirdNET server at ippili7-gardenear-api.hf.space")
+                     : "Using NatureLM-audio online")
                     .font(Theme.captionFont)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

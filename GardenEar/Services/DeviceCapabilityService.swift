@@ -30,7 +30,7 @@ struct DeviceCapabilityService {
             reason = "Your device (\(modelName)) is optimized for BirdNET — fast and accurate bird ID in 3 seconds."
         } else if storageGB < 1.0 {
             recommended = .birdNetTFLite
-            reason = "You have \(String(format: "%.1f", storageGB))GB free. BirdNET only needs 50MB and works great."
+            reason = "You have \(String(format: "%.1f", storageGB))GB free. BirdNET only needs 66MB and works great."
         } else if storageGB >= 2.0 {
             recommended = .natureLM
             reason = "You have \(String(format: "%.1f", storageGB))GB free. NatureLM gives richer results including life stage and call type."

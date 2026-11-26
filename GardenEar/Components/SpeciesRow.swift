@@ -5,13 +5,15 @@ struct SpeciesRow: View {
     let onTap: () -> Void
 
     private var confidenceColor: Color {
+        !Confidence.isScored(detection.confidence) ? Theme.accent.opacity(0.35) :
         detection.confidence >= 0.7 ? Theme.primary :
         detection.confidence >= 0.5 ? Color.orange :
         Color(UIColor.systemGray4)
     }
 
     private var confidenceTextColor: Color {
-        detection.confidence < 0.5 ? Color(UIColor.label) : .white
+        !Confidence.isScored(detection.confidence) || detection.confidence < 0.5
+            ? Color(UIColor.label) : .white
     }
 
     var body: some View {
@@ -41,7 +43,7 @@ struct SpeciesRow: View {
                 Spacer()
 
                 // Confidence pill
-                Text("\(Int(detection.confidence * 100))%")
+                Text(Confidence.label(detection.confidence))
                     .font(Theme.badgeFont)
                     .foregroundColor(confidenceTextColor)
                     .padding(.horizontal, 10)

@@ -1,6 +1,34 @@
 import Foundation
 
+// MARK: - Confidence
+
+/// Some providers (NatureLM) name a species without a real confidence score.
+/// Those results store `Confidence.unscored` instead of a made-up percentage.
+enum Confidence {
+    static let unscored: Double = -1
+
+    static func isScored(_ value: Double) -> Bool { value >= 0 }
+
+    /// "87%", or "AI match" for results without a real score.
+    static func label(_ value: Double) -> String {
+        isScored(value) ? "\(Int((value * 100).rounded()))%" : "AI match"
+    }
+}
+
 // MARK: - Detected species (single candidate from the server)
+
+/// How much to trust a detection; drives grouping and default selection.
+enum DetectionTier: Int, Comparable {
+    /// Strong, repeated evidence (or two models agree). Ticked by default.
+    case confident
+    /// Weaker or single-source evidence. Shown, but not ticked.
+    case possible
+    /// Heard, but the location model doesn't expect it here this week.
+    /// Not ticked; saved ones are flagged "Unusual here".
+    case notExpected
+
+    static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+}
 
 struct DetectedSpecies: Identifiable {
     let id = UUID()
@@ -8,15 +36,18 @@ struct DetectedSpecies: Identifiable {
     let scientificName: String
     let confidence: Double
     var isSelected: Bool
+    var tier: DetectionTier
 
     init(species: String,
          scientificName: String = "",
          confidence: Double,
-         isSelected: Bool = true) {
+         isSelected: Bool? = nil,
+         tier: DetectionTier = .confident) {
         self.species = species
         self.scientificName = scientificName
         self.confidence = confidence
-        self.isSelected = isSelected
+        self.tier = tier
+        self.isSelected = isSelected ?? (tier == .confident)
     }
 }
 
@@ -44,12 +75,33 @@ protocol AudioIdentificationProvider {
 enum AppError: LocalizedError {
     case message(String)
     case offlineNoModel
+    /// Species were heard, but the location model says they don't occur here this
+    /// week. Carries the result so the user can still save it for review.
+    case unexpectedAtLocation(IdentificationResult)
 
     var errorDescription: String? {
         switch self {
         case .message(let m):  return m
         case .offlineNoModel:  return "You're offline and no local model is downloaded."
+        case .unexpectedAtLocation(let r):
+            return r.allDetections.count > 1
+                ? "Heard \(r.allDetections.count) species, including something like a \(r.species), but none are expected at your location at this time of year."
+                : "Heard something like a \(r.species), but it isn't expected at your location at this time of year."
         }
+    }
+
+    /// Marker stored in `rawResponse` for sightings saved despite the location check.
+    static let unusualKey = "unusual_for_location"
+
+    /// Adds `unusual_for_location: true` to a JSON raw response.
+    static func markUnusual(_ raw: String) -> String {
+        guard let data = raw.data(using: .utf8),
+              var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return raw }
+        json[unusualKey] = true
+        guard let out = try? JSONSerialization.data(withJSONObject: json, options: .prettyPrinted),
+              let s = String(data: out, encoding: .utf8) else { return raw }
+        return s
     }
 
     var isOfflineError: Bool {

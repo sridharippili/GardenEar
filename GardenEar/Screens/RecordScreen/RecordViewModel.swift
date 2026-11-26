@@ -13,6 +13,8 @@ class RecordViewModel: ObservableObject {
     @Published var audioRecorder: AVAudioRecorder?
 
     @Published var detectedSpecies: [DetectedSpecies] = []
+    /// Set when the location check rejected what was heard; lets the user save it anyway.
+    @Published var unusualResult: IdentificationResult?
     @Published var saveMessage: String = ""
     @Published var showSaveConfirmation: Bool = false
 
@@ -96,7 +98,7 @@ class RecordViewModel: ObservableObject {
                 )
                 state = .result(sighting)
             } catch {
-                state = .error(error.localizedDescription)
+                handle(error)
             }
         }
     }
@@ -125,7 +127,7 @@ class RecordViewModel: ObservableObject {
                 )
                 state = .result(sighting)
             } catch {
-                state = .error(error.localizedDescription)
+                handle(error)
             }
         }
     }
@@ -172,7 +174,9 @@ class RecordViewModel: ObservableObject {
                     speciesName:  detection.species,
                     lifeStage:    baseSighting.lifeStage,
                     callType:     baseSighting.callType,
-                    rawResponse:  baseSighting.rawResponse,
+                    rawResponse:  detection.tier == .notExpected
+                                    ? AppError.markUnusual(baseSighting.rawResponse)
+                                    : baseSighting.rawResponse,
                     audioPath:    audioPath,
                     latitude:     location?.coordinate.latitude,
                     longitude:    location?.coordinate.longitude,
@@ -211,7 +215,45 @@ class RecordViewModel: ObservableObject {
         state = .idle
         elapsedSeconds = 0
         detectedSpecies = []
+        unusualResult = nil
         showSaveConfirmation = false
+    }
+
+    private func handle(_ error: Error) {
+        if case AppError.unexpectedAtLocation(let result) = error {
+            unusualResult = result
+        }
+        state = .error(error.localizedDescription)
+    }
+
+    /// Saves a species the location check rejected, flagged "Unusual here" in the
+    /// journal. One species saves straight away; several open the picker with
+    /// none pre-selected so the user chooses.
+    func addUnusualAnyway() {
+        guard let result = unusualResult else { return }
+        unusualResult = nil
+        let single = result.allDetections.count <= 1
+        detectedSpecies = result.allDetections.isEmpty
+            ? [DetectedSpecies(species: result.species, confidence: result.confidence)]
+            : result.allDetections.map {
+                DetectedSpecies(species: $0.species, scientificName: $0.scientificName,
+                                confidence: $0.confidence, isSelected: single,
+                                tier: .notExpected)
+            }
+        state = .result(Sighting(
+            id:           UUID().uuidString,
+            speciesName:  result.species,
+            lifeStage:    result.lifeStage,
+            callType:     result.callType,
+            rawResponse:  result.rawResponse,
+            audioPath:    audioFileURL?.path ?? "",
+            latitude:     LocationService.shared.lastLocation?.coordinate.latitude,
+            longitude:    LocationService.shared.lastLocation?.coordinate.longitude,
+            recordedAt:   Date(),
+            confidence:   result.confidence,
+            providerName: result.providerName
+        ))
+        if single { saveSelectedSightings() }
     }
 
     // MARK: - Private
@@ -288,7 +330,7 @@ class RecordViewModel: ObservableObject {
             )
             state = .result(sighting)
         } catch {
-            state = .error(error.localizedDescription)
+            handle(error)
         }
     }
 

@@ -20,5 +20,6 @@ struct LifeStageBadge: View {
             .background(colors.background)
             .foregroundColor(colors.text)
             .clipShape(Capsule())
+            .fixedSize()
     }
 }
